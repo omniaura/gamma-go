@@ -1,0 +1,21 @@
+version: "2"
+linters:
+  enable:
+    - errorlint
+    - gosec
+    - misspell
+    - unconvert
+  settings:
+    gosec:
+      excludes:
+        - G304 # keys.FromKeyfile reads the path its caller names
+        - G115 # integer conversions are bounds-checked where they matter
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck]
+      - path: examples/
+        linters: [gosec, errcheck]
+formatters:
+  enable:
+    - gofmt
