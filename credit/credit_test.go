@@ -194,3 +194,78 @@ func TestScannerConflictGrantsNothingTwice(t *testing.T) {
 		t.Fatal("empty scanner ran")
 	}
 }
+
+// headChain serves totals per finalized head, advancing to the next head on
+// each FinalizedHead call (and staying on the last), as a chain does while
+// two scanners run.
+type headChain struct {
+	heads   []string
+	totals  map[string]uint64
+	counter map[string]uint64
+	calls   int
+}
+
+func (h *headChain) FinalizedHead(context.Context) (chain.Head, error) {
+	i := min(h.calls, len(h.heads)-1)
+	h.calls++
+	return chain.Head{Hash: h.heads[i], Number: uint64(i)}, nil
+}
+
+func (h *headChain) RegisteredSubnetCounter(_ context.Context, _ uint16, at string) (uint64, error) {
+	return h.counter[at], nil
+}
+
+func (h *headChain) GammaSpent(_ context.Context, _ uint16, _, _ ss58.PublicKey, at string) (uint64, error) {
+	return h.totals[at], nil
+}
+
+func (h *headChain) GammaSpentPages(_ context.Context, _ uint16, _ ss58.PublicKey, at, _ string, fn func(chain.GammaSpentPage) error) error {
+	return fn(chain.GammaSpentPage{Totals: map[ss58.PublicKey]uint64{key(1): h.totals[at]}})
+}
+
+func TestScannerSkipsTotalFromAnOlderHead(t *testing.T) {
+	t.Parallel()
+	svc, alice := key(0xa), key(1)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		totals  map[string]uint64
+		counter map[string]uint64
+		wantErr error
+	}{
+		// Another scanner credited 900 at the newer head 0x02 after this
+		// one read 400 at 0x01; at 0x02 the total has caught up.
+		{"caught up", map[string]uint64{"0x01": 400, "0x02": 900}, map[string]uint64{}, nil},
+		// The subnet re-registered between the heads: the old counter's
+		// key is finished, not shrunk.
+		{"counter moved", map[string]uint64{"0x01": 400, "0x02": 0}, map[string]uint64{"0x02": 1}, nil},
+		// Still below at the current head: a real shrink.
+		{"real shrink", map[string]uint64{"0x01": 400, "0x02": 400}, map[string]uint64{}, ErrTotalShrank},
+	} {
+		for _, credit := range []string{"scan", "hotkeys"} {
+			store := &MemoryStore{}
+			k := Key{Netuid: 53, Service: svc, Hotkey: alice}
+			if err := store.Advance(ctx, k, 0, 900); err != nil {
+				t.Fatal(err)
+			}
+			ch := &headChain{heads: []string{"0x01", "0x02"}, totals: tc.totals, counter: tc.counter}
+			s := &Scanner{Chain: ch, Store: store, Netuid: 53, Services: []ss58.PublicKey{svc}}
+			var res Result
+			var err error
+			if credit == "scan" {
+				res, err = s.Scan(ctx)
+			} else {
+				res, err = s.CreditHotkeys(ctx, []ss58.PublicKey{alice})
+			}
+			if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && err != nil) {
+				t.Fatalf("%s/%s: err = %v, want %v", tc.name, credit, err, tc.wantErr)
+			}
+			if tc.wantErr == nil && (res.Conflicts != 1 || res.Credits != 0 || res.Units != 0) {
+				t.Fatalf("%s/%s: res = %+v, want one conflict and no credit", tc.name, credit, res)
+			}
+			if c, r := store.Balance(alice); c != 900 || r != 900 {
+				t.Fatalf("%s/%s: alice = %d/%d, want exactly the one 900 credit", tc.name, credit, c, r)
+			}
+		}
+	}
+}

@@ -151,10 +151,24 @@ type PaymentRequired struct {
 	Balance      string `json:"balance,omitempty"`
 }
 
-// Validate checks that the error code is the standard's.
+// Validate checks that the error code is the standard's and that each USD
+// amount, when present, is a decimal string ParseUSD accepts, so an agent
+// can rely on the top-up guidance.
 func (p PaymentRequired) Validate() error {
+	var ps []Problem
 	if p.Error != ErrorInsufficientBalance {
-		return &ValidationError{Problems: []Problem{{Field: "error", Message: fmt.Sprintf("must be %q", ErrorInsufficientBalance)}}}
+		ps = append(ps, Problem{Field: "error", Message: fmt.Sprintf("must be %q", ErrorInsufficientBalance)})
+	}
+	for _, f := range []struct{ name, v string }{{"remaining_usd", p.RemainingUSD}, {"required_usd", p.RequiredUSD}} {
+		if f.v == "" {
+			continue
+		}
+		if _, err := ParseUSD(f.v); err != nil {
+			ps = append(ps, Problem{Field: f.name, Message: "must be a non-negative decimal string of USD"})
+		}
+	}
+	if len(ps) > 0 {
+		return &ValidationError{Problems: ps}
 	}
 	return nil
 }

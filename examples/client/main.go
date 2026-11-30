@@ -20,6 +20,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/omniaura/gamma-go/btauth"
@@ -86,7 +87,14 @@ func main() {
 		if !ok {
 			continue
 		}
-		receiver = svc.Hotkey.String()
+		// Sign -post for the service it is addressed to: one whose services
+		// document, balance URL or listed endpoint is on the same host.
+		if *post != "" && servesHost(*post, doc, pay, svc.URL) {
+			if receiver != "" && receiver != svc.Hotkey.String() {
+				log.Fatalf("more than one gamma service is published for the -post host: %s and %s", receiver, svc.Hotkey)
+			}
+			receiver = svc.Hotkey.String()
+		}
 		var bal services.Balance
 		if err := getJSON(ctx, pay.Balance+"?hotkey="+url.QueryEscape(signer.Address()), &bal); err != nil {
 			fmt.Println("  balance:", err)
@@ -98,7 +106,7 @@ func main() {
 		return
 	}
 	if receiver == "" {
-		log.Fatal("no service with a gamma payment entry to sign for")
+		log.Fatal("no published service with a gamma payment entry on the -post host to sign for")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, *post, bytes.NewReader([]byte(*body)))
 	if err != nil {
@@ -110,8 +118,30 @@ func main() {
 		log.Fatal(err)
 	}
 	defer func() { _ = rsp.Body.Close() }()
-	out, _ := io.ReadAll(io.LimitReader(rsp.Body, 1<<16))
+	out, err := io.ReadAll(io.LimitReader(rsp.Body, 1<<16))
+	if err != nil {
+		log.Fatalf("POST %s -> %d: reading the body: %v", *post, rsp.StatusCode, err)
+	}
 	fmt.Printf("\nPOST %s -> %d\n%s\n", *post, rsp.StatusCode, out)
+}
+
+// servesHost reports whether target is on the host (and port) of the
+// services document, its gamma balance URL or one of its endpoints.
+func servesHost(target string, doc *services.Document, pay services.Payment, docURL string) bool {
+	t, err := url.Parse(target)
+	if err != nil || t.Host == "" {
+		return false
+	}
+	candidates := []string{docURL, pay.Balance}
+	for _, e := range doc.Services {
+		candidates = append(candidates, e.Endpoint)
+	}
+	for _, c := range candidates {
+		if u, err := url.Parse(c); err == nil && strings.EqualFold(u.Host, t.Host) {
+			return true
+		}
+	}
+	return false
 }
 
 func fetchDocument(ctx context.Context, u string) (*services.Document, error) {

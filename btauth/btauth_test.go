@@ -405,6 +405,82 @@ func TestRequestTargetIsTheRawWireForm(t *testing.T) {
 	}
 }
 
+func TestRequestTargetReducesAbsoluteFormToRawPathAndQuery(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"http://example.com/a%20b?q=1&x=%2F": "/a%20b?q=1&x=%2F",
+		"https://example.com:8443/p":         "/p",
+		"http://example.com?q=1":             "/?q=1",
+		"http://example.com":                 "/",
+		"/already/origin?x=http://y/z":       "/already/origin?x=http://y/z",
+		"*":                                  "*",
+		"example.com:443":                    "example.com:443",
+	} {
+		if got := originForm(in); got != want {
+			t.Errorf("originForm(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// End to end: sign as a client does, then verify the same request as
+	// a server receives it in absolute form (through a forward proxy).
+	alice := signer(t, keys.Sr25519, "//Alice")
+	out, _ := http.NewRequest(http.MethodPost, "http://example.com/a%20b?q=1", strings.NewReader("x"))
+	if err := SignRequest(alice, out, bobSr); err != nil {
+		t.Fatal(err)
+	}
+	in := httptest.NewRequest(http.MethodPost, "http://example.com/a%20b?q=1", strings.NewReader("x"))
+	if in.RequestURI != "http://example.com/a%20b?q=1" {
+		t.Fatalf("test request is not absolute-form: %q", in.RequestURI)
+	}
+	in.Header = out.Header.Clone()
+	v := &Verifier{Receivers: []ss58.PublicKey{ss58.MustDecode(bobSr)}, Store: &MemoryNonceStore{}}
+	if _, _, err := VerifyHTTP(context.Background(), v, in, 0); err != nil {
+		t.Fatalf("absolute-form request refused: %v", err)
+	}
+}
+
+func TestSignRequestDropsStaleCryptoHeader(t *testing.T) {
+	t.Parallel()
+	r, _ := http.NewRequest(http.MethodPost, "http://example.com/p", strings.NewReader("x"))
+	if err := SignRequest(signer(t, keys.Ed25519, "//Alice"), r, bobSr); err != nil {
+		t.Fatal(err)
+	}
+	if r.Header.Get(HeaderCrypto) != "ed25519" {
+		t.Fatal("ed25519 signature without its crypto header")
+	}
+	if err := SignRequest(signer(t, keys.Sr25519, "//Alice"), r, bobSr); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Header.Values(HeaderCrypto); len(got) != 0 {
+		t.Fatalf("stale crypto header after sr25519 re-sign: %q", got)
+	}
+	in := httptest.NewRequest(http.MethodPost, "/p", strings.NewReader("x"))
+	in.Header = r.Header.Clone()
+	v := &Verifier{Receivers: []ss58.PublicKey{ss58.MustDecode(bobSr)}, Store: &MemoryNonceStore{}}
+	if c, _, err := VerifyHTTP(context.Background(), v, in, 0); err != nil || c.HotkeySS58 != aliceSr {
+		t.Fatalf("sr25519 re-sign = %+v, %v", c, err)
+	}
+}
+
+type closeTracker struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeTracker) Close() error { c.closed = true; return nil }
+
+func TestTransportWithoutSignerClosesBody(t *testing.T) {
+	t.Parallel()
+	body := &closeTracker{Reader: strings.NewReader("x")}
+	r, _ := http.NewRequest(http.MethodPost, "http://example.com/p", body)
+	if _, err := (&Transport{Receiver: bobSr}).RoundTrip(r); err == nil {
+		t.Fatal("a Transport with no Signer sent the request")
+	}
+	if !body.closed {
+		t.Fatal("request body left open on the error path")
+	}
+}
+
 func TestSignRefusesUnboundAndBadReceiver(t *testing.T) {
 	t.Parallel()
 	s := signer(t, keys.Sr25519, "//Alice")

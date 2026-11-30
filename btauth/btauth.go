@@ -72,16 +72,44 @@ func BodyHash(body []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RequestTarget is the target of a received request in wire form: the raw
-// RequestURI (path plus ?query, percent-encoded as sent), or the URL's
-// encoded form for a request built in process (tests, or a server that does
-// not record RequestURI). Never decode it: "/a%20b" and "/a b" sign
-// differently.
+// RequestTarget is the target of a received request in wire form, which
+// the signed-requests guide defines as "path plus ?query, exactly as sent":
+// the raw RequestURI, percent-encoded as sent, or the URL's encoded form for
+// a request built in process (tests, or a server that does not record
+// RequestURI). Never decode it: "/a%20b" and "/a b" sign differently.
+//
+// A request that arrives in absolute form ("http://host/a%20b?q", RFC 9112
+// section 3.2.2, as a client sends to a forward proxy) is reduced to the
+// path and query of that raw form, unchanged otherwise: the client signed
+// the path plus query (SignRequest signs r.URL.RequestURI()), not the
+// scheme and authority it addressed the proxy with.
 func RequestTarget(r *http.Request) string {
-	if r.RequestURI != "" {
-		return r.RequestURI
+	if r.RequestURI == "" {
+		return r.URL.RequestURI()
 	}
-	return r.URL.RequestURI()
+	return originForm(r.RequestURI)
+}
+
+// originForm returns the path and query of an absolute-form target, and any
+// other target unchanged.
+func originForm(t string) string {
+	if strings.HasPrefix(t, "/") {
+		return t
+	}
+	i := strings.Index(t, "://")
+	if i <= 0 || strings.ContainsAny(t[:i], "/?") {
+		return t
+	}
+	rest := t[i+3:]
+	j := strings.IndexAny(rest, "/?")
+	switch {
+	case j < 0:
+		return "/"
+	case rest[j] == '?':
+		return "/" + rest[j:]
+	default:
+		return rest[j:]
+	}
 }
 
 // Present reports whether a request claims btauth/1 at all, so a server can

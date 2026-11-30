@@ -27,7 +27,9 @@ const (
 // Document is the services document. Fields the standard does not name are
 // kept in Extra so a document round-trips.
 type Document struct {
-	// Extra holds every other top-level field, verbatim.
+	// Extra holds every other top-level field, verbatim, and any named
+	// field that was present but empty (for example "docs": ""), so that
+	// it round-trips. A non-empty struct field takes precedence over it.
 	Extra       map[string]json.RawMessage `json:"-"`
 	Name        string                     `json:"name"`
 	Description string                     `json:"description"`

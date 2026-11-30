@@ -42,14 +42,17 @@ def prefix(item, pallet="SubtensorModule"): return twox128(pallet) + twox128(ite
 def rpc(method, *params):
     req = urllib.request.Request(URL, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": list(params)}).encode(), {"content-type": "application/json"})
     out = json.load(urllib.request.urlopen(req, timeout=30))
-    if "error" in out: return {"error": out["error"]}
+    if "error" in out: raise RuntimeError(f"{method} failed: {out['error']}")
     return out["result"]
 
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 def ss58_pub(a):
     n = 0
     for c in a: n = n * 58 + B58.index(c)
-    raw = n.to_bytes(35, "big"); return raw[1:33]
+    raw = n.to_bytes(35, "big")
+    if hashlib.blake2b(b"SS58PRE" + raw[:33], digest_size=64).digest()[:2] != raw[33:]:
+        raise ValueError(f"bad SS58 checksum: {a}")
+    return raw[1:33]
 
 SERVICE = ss58_pub("5DXSBCCKH5ENuyHFNaAvtaMfbhEEWpjSJB4rzc4mJfsc1uvJ")
 SPENDER = ss58_pub("5DqzoP5g4xXkdfc7cxZhLJtmCvJayfXjcfYZvn9qvozATCiz")

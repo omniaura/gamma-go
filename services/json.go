@@ -10,7 +10,11 @@ import (
 // add its own (a model catalog, terms, a logo) and a client can read them.
 
 // decodeWithExtra decodes data into known (a pointer to an alias type with
-// no methods) and returns every top-level field whose name is not in names.
+// no methods) and returns every top-level field that encoding known would
+// not write back: fields whose name is not in names, and named fields that
+// were present but empty (null, "", ...) and that omitempty drops. Keeping
+// the latter lets an explicitly empty field such as "docs": "" round-trip;
+// encodeWithExtra writes it only while the struct field is still empty.
 func decodeWithExtra(data []byte, known any, names ...string) (map[string]json.RawMessage, error) {
 	if t := bytes.TrimSpace(data); len(t) == 0 || t[0] != '{' {
 		return nil, errors.New("not a JSON object")
@@ -22,8 +26,18 @@ func decodeWithExtra(data []byte, known any, names ...string) (map[string]json.R
 	if err := json.Unmarshal(data, &all); err != nil {
 		return nil, err
 	}
+	encoded, err := json.Marshal(known)
+	if err != nil {
+		return nil, err
+	}
+	var emitted map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &emitted); err != nil {
+		return nil, err
+	}
 	for _, n := range names {
-		delete(all, n)
+		if _, ok := emitted[n]; ok {
+			delete(all, n)
+		}
 	}
 	if len(all) == 0 {
 		return nil, nil

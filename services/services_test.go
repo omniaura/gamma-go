@@ -200,3 +200,91 @@ func TestPaymentRequired(t *testing.T) {
 		t.Fatal("wrong code accepted")
 	}
 }
+
+func TestRoundTripKeepsExplicitlyEmptyKnownFields(t *testing.T) {
+	t.Parallel()
+	doc := func(b []byte) (json.Marshaler, error) {
+		var d Document
+		if err := json.Unmarshal(b, &d); err != nil {
+			return nil, err
+		}
+		return d, nil
+	}
+	pay := func(b []byte) (json.Marshaler, error) {
+		var p Payment
+		if err := json.Unmarshal(b, &p); err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+	for _, tc := range []struct {
+		in     string
+		decode func([]byte) (json.Marshaler, error)
+	}{
+		{`{"name":"n","description":"d","docs":"","pricing":null,"publishers":[],"services":[],"payments":[]}`, doc},
+		{`{"type":"gamma","signature":"","balance":"https://b"}`, pay},
+		{`{"type":"gamma","signature":"btauth/1","balance":"https://b","x":1}`, pay},
+	} {
+		v, err := tc.decode([]byte(tc.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a, b map[string]any
+		_ = json.Unmarshal([]byte(tc.in), &a)
+		_ = json.Unmarshal(out, &b)
+		ja, _ := json.Marshal(a)
+		jb, _ := json.Marshal(b)
+		if string(ja) != string(jb) {
+			t.Errorf("round trip changed %s:\n got %s", ja, jb)
+		}
+	}
+	// A value set after decoding wins over the empty one kept for it.
+	var p Payment
+	if err := json.Unmarshal([]byte(`{"type":"gamma","signature":""}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Signature = "btauth/1"
+	out, _ := json.Marshal(p)
+	var got map[string]string
+	if err := json.Unmarshal(out, &got); err != nil || len(got) != 2 || got["signature"] != "btauth/1" || got["type"] != "gamma" {
+		t.Fatalf("set field = %s", out)
+	}
+}
+
+func TestPaymentRequiredValidatesAmounts(t *testing.T) {
+	t.Parallel()
+	ok := []PaymentRequired{
+		{Error: ErrorInsufficientBalance},
+		{Error: ErrorInsufficientBalance, RemainingUSD: "0", RequiredUSD: "0.02"},
+		{Error: ErrorInsufficientBalance, RemainingUSD: "1.5"},
+	}
+	for _, p := range ok {
+		if err := p.Validate(); err != nil {
+			t.Errorf("%+v refused: %v", p, err)
+		}
+	}
+	for _, tc := range []struct {
+		p      PaymentRequired
+		fields []string
+	}{
+		{PaymentRequired{Error: ErrorInsufficientBalance, RemainingUSD: "abc"}, []string{"remaining_usd"}},
+		{PaymentRequired{Error: ErrorInsufficientBalance, RequiredUSD: "-1"}, []string{"required_usd"}},
+		{PaymentRequired{Error: "nope", RemainingUSD: "1.", RequiredUSD: "1e3"}, []string{"error", "remaining_usd", "required_usd"}},
+	} {
+		var ve *ValidationError
+		if err := tc.p.Validate(); !errors.As(err, &ve) {
+			t.Fatalf("%+v accepted: %v", tc.p, err)
+		}
+		var got []string
+		for _, pr := range ve.Problems {
+			got = append(got, pr.Field)
+		}
+		if strings.Join(got, ",") != strings.Join(tc.fields, ",") {
+			t.Errorf("%+v problems = %v, want %v", tc.p, got, tc.fields)
+		}
+	}
+}

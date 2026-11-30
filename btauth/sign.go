@@ -87,8 +87,10 @@ func Sign(s keys.Signer, in Input) (http.Header, error) {
 }
 
 // SignRequest signs r in place for receiver, reading its body and putting
-// an identical one back. The target is r.URL.RequestURI(), which is what
-// net/http's client sends to an origin server.
+// an identical one back. The target is r.URL.RequestURI(), the path plus
+// query that net/http's client sends to an origin server. Through a forward
+// proxy the client sends the absolute form instead; RequestTarget reduces
+// that back to the same path plus query on the server.
 func SignRequest(s keys.Signer, r *http.Request, receiver string) error {
 	body, err := takeBody(r)
 	if err != nil {
@@ -98,6 +100,10 @@ func SignRequest(s keys.Signer, r *http.Request, receiver string) error {
 	if err != nil {
 		return err
 	}
+	// Sign sets HeaderCrypto only for ed25519, so drop a stale one left by
+	// an earlier signature before merging, or an sr25519 re-sign would be
+	// verified as ed25519.
+	r.Header.Del(HeaderCrypto)
 	for k, v := range h {
 		r.Header[k] = v
 	}
@@ -151,6 +157,10 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		base = http.DefaultTransport
 	}
 	if t.Signer == nil {
+		// RoundTrip must close the body even when it returns an error.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
 		return nil, errors.New("btauth: Transport has no Signer")
 	}
 	r := req.Clone(req.Context())

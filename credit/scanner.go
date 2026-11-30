@@ -55,7 +55,8 @@ type Result struct {
 	// Credits is how many were advanced, granting Units in all.
 	Credits int
 	Units   uint64
-	// Conflicts counts totals another worker credited first.
+	// Conflicts counts totals another worker credited first, including
+	// totals read at an older head than the one it credited at.
 	Conflicts int
 }
 
@@ -123,8 +124,43 @@ func (s *Scanner) at(ctx context.Context) (chain.Head, uint64, error) {
 }
 
 // ErrTotalShrank means a chain total is below what was already credited
-// for the same key, which the chain cannot produce within one counter.
+// for the same key, which the chain cannot produce within one counter. It is
+// returned only after the total is read again at the current finalized head
+// and is still below the credited total.
 var ErrTotalShrank = errors.New("credit: chain total is below the credited total")
+
+// recheckShrink decides what a total below the credited one means. Two
+// scanners can read different finalized heads: one at a newer head credits
+// first, and the other then compares its older total with that newer
+// credit. So the total is read again at the current finalized head. When
+// the counter has moved on (the key's subnet registration is gone) or the
+// current total has caught up, the observation was stale: it is skipped and
+// counted as a conflict, and nothing is granted, so crediting stays exactly
+// once. Only a total still below the credited one at the current head is
+// ErrTotalShrank.
+func (s *Scanner) recheckShrink(ctx context.Context, res *Result, k Key, credited uint64) error {
+	head, err := s.Chain.FinalizedHead(ctx)
+	if err != nil {
+		return err
+	}
+	counter, err := s.Chain.RegisteredSubnetCounter(ctx, k.Netuid, head.Hash)
+	if err != nil {
+		return err
+	}
+	if counter != k.Counter {
+		res.Conflicts++
+		return nil
+	}
+	total, err := s.Chain.GammaSpent(ctx, k.Netuid, k.Service, k.Hotkey, head.Hash)
+	if err != nil {
+		return err
+	}
+	if total >= credited {
+		res.Conflicts++
+		return nil
+	}
+	return ErrTotalShrank
+}
 
 func (s *Scanner) advance(ctx context.Context, res *Result, k Key, total uint64) error {
 	credited, err := s.Store.Credited(ctx, k)
@@ -133,7 +169,7 @@ func (s *Scanner) advance(ctx context.Context, res *Result, k Key, total uint64)
 	}
 	units, ok := Growth(total, credited)
 	if !ok {
-		return ErrTotalShrank
+		return s.recheckShrink(ctx, res, k, credited)
 	}
 	if units == 0 {
 		return nil
