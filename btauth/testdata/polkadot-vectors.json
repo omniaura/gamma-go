@@ -1,0 +1,77 @@
+{
+ "receiver": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+ "vectors": [
+  {
+   "name": "golden",
+   "method": "POST",
+   "target": "/generate?stream=false",
+   "body": "{\"prompt\": \"hello\"}",
+   "nonce": "1752076800000000000",
+   "scheme": "sr25519",
+   "sender": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+   "bodySha256": "341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc",
+   "payload": "btauth/1\nsr25519\nPOST\n/generate?stream=false\n341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc\n1752076800000000000\n5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0x00043ede77b068d838ce51f40620e05b6a5e45d5ef890e966932aef04156d87a64e2939405170d790e157f1478c1e745c44489e51d2271d8cededb2ffddf2189"
+  },
+  {
+   "name": "get-empty-body-encoded-target",
+   "method": "GET",
+   "target": "/v1/a%20b/c%2Fd?x=1&y=%41&z=a+b",
+   "body": "",
+   "nonce": "1800000000123456789",
+   "scheme": "sr25519",
+   "sender": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+   "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "payload": "btauth/1\nsr25519\nGET\n/v1/a%20b/c%2Fd?x=1&y=%41&z=a+b\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1800000000123456789\n5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0x84649064adbc0ad82bf6d15926c9fad1fc98d96afb57b229da1de9d8a5782253d14eb3bf782a19b854de8c212261efde3239ecc7cb9188045194d556ed43698b"
+  },
+  {
+   "name": "unicode-body",
+   "method": "PUT",
+   "target": "/v1/chat/completions",
+   "body": "{\"content\":\"héllo ✓\"}",
+   "nonce": "1800000000000000001",
+   "scheme": "sr25519",
+   "sender": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+   "bodySha256": "b30887c1920541d5773519c3a999f3086bccc25b2c6174546df6b49bd3a5c424",
+   "payload": "btauth/1\nsr25519\nPUT\n/v1/chat/completions\nb30887c1920541d5773519c3a999f3086bccc25b2c6174546df6b49bd3a5c424\n1800000000000000001\n5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0xba19da402ddb09e664329e94dba513d8631ef9bbfe188c59ab2691c0bc78614a4a102c6f6c8d9a7691534d86b216aba72395f56917c6f7f4eac30a4667d77088"
+  },
+  {
+   "name": "golden",
+   "method": "POST",
+   "target": "/generate?stream=false",
+   "body": "{\"prompt\": \"hello\"}",
+   "nonce": "1752076800000000000",
+   "scheme": "ed25519",
+   "sender": "5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu",
+   "bodySha256": "341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc",
+   "payload": "btauth/1\ned25519\nPOST\n/generate?stream=false\n341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc\n1752076800000000000\n5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0x1a6b631988bf1f7ea093ab9d5acf61f05c316d0b0e428b24b487b75a5f6ee0e1a56a26918fdf871b6cf09437e6588023a4ce423cf622621b2a7feee17612f704"
+  },
+  {
+   "name": "get-empty-body-encoded-target",
+   "method": "GET",
+   "target": "/v1/a%20b/c%2Fd?x=1&y=%41&z=a+b",
+   "body": "",
+   "nonce": "1800000000123456789",
+   "scheme": "ed25519",
+   "sender": "5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu",
+   "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "payload": "btauth/1\ned25519\nGET\n/v1/a%20b/c%2Fd?x=1&y=%41&z=a+b\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1800000000123456789\n5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0xd4a2650501d2997b99c79ab051529088d4628b3938c3409f7bc0b343e1ab6084686a748517fa7ad082599e2ace1b935295702226195656201aae44da8f2a8d0e"
+  },
+  {
+   "name": "unicode-body",
+   "method": "PUT",
+   "target": "/v1/chat/completions",
+   "body": "{\"content\":\"héllo ✓\"}",
+   "nonce": "1800000000000000001",
+   "scheme": "ed25519",
+   "sender": "5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu",
+   "bodySha256": "b30887c1920541d5773519c3a999f3086bccc25b2c6174546df6b49bd3a5c424",
+   "payload": "btauth/1\ned25519\nPUT\n/v1/chat/completions\nb30887c1920541d5773519c3a999f3086bccc25b2c6174546df6b49bd3a5c424\n1800000000000000001\n5FA9nQDVg267DEd8m1ZypXLBnvN7SFxYwV7ndqSYGiN9TTpu\n5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+   "signature": "0xf1bfe2c6e62dd1f90be5bd0ccf7bdb7eef10604ba4b215dda98a0b285e3692e28bdfdd391cb651efbcd23a4a1ecc08e065a9dbb85dd6605bfae1fe4371e92e0b"
+  }
+ ]
+}
