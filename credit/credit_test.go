@@ -59,6 +59,39 @@ func TestCumulativeTokensCarriesFractions(t *testing.T) {
 	}
 }
 
+func TestTokensOwedTellsRefusalsApart(t *testing.T) {
+	t.Parallel()
+	const rate = 1_000
+	cases := []struct {
+		name            string
+		err             error
+		total, credited uint64
+		rate            int64
+		want            int64
+	}{
+		{name: "whole tokens", total: 3_000_000, credited: 1_500_000, rate: rate, want: 2},
+		{name: "sub-token growth waits", total: 1_000_100, credited: 1_000_000, rate: rate, want: 0},
+		{name: "no growth", total: 5, credited: 5, rate: rate, want: 0},
+		{name: "total below credited", total: 4, credited: 5, rate: rate, want: 0},
+		{name: "zero rate", total: 5, credited: 0, rate: 0, err: ErrInvalidRate},
+		{name: "negative rate", total: 5, credited: 0, rate: -1, err: ErrInvalidRate},
+		{name: "overflow", total: 1 << 63, credited: 0, rate: 1 << 40, err: ErrTokensOverflow},
+		{name: "largest int64", total: 1<<63 - 1, credited: 0, rate: chain.UnitsPerGamma, want: 1<<63 - 1},
+	}
+	for _, c := range cases {
+		got, err := TokensOwed(c.total, c.credited, c.rate)
+		if !errors.Is(err, c.err) || got != c.want {
+			t.Errorf("%s: TokensOwed = %d, %v; want %d, %v", c.name, got, err, c.want, c.err)
+		}
+		// CumulativeTokens agrees: a grant exactly when TokensOwed owes a
+		// positive amount.
+		cum, ok := CumulativeTokens(c.total, c.credited, c.rate)
+		if wantOK := c.err == nil && c.want > 0; ok != wantOK || (ok && cum != c.want) || (!ok && cum != 0) {
+			t.Errorf("%s: CumulativeTokens = %d, %v", c.name, cum, ok)
+		}
+	}
+}
+
 func TestUnitsForTokensAndGrowth(t *testing.T) {
 	t.Parallel()
 	if got := UnitsForTokens(3, 2); got != 1_500_000_000 {
