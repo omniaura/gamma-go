@@ -13,6 +13,7 @@
 package credit
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -63,25 +64,56 @@ func TokensFor(units uint64, tokensPerUSD int64) (int64, bool) {
 	return t.Int64(), true
 }
 
-// CumulativeTokens is floor(total*rate/10^9) - floor(credited*rate/10^9):
-// the tokens owed for growing a credited total from credited to total, with
-// each fractional token carried into the next credit. ok is false when
-// nothing is owed yet (a sub-token growth, or no growth) or the result does
-// not fit an int64; in the first case store nothing and keep credited as
-// it is, so the remainder is credited later.
-func CumulativeTokens(total, credited uint64, tokensPerUSD int64) (int64, bool) {
-	if tokensPerUSD <= 0 || total <= credited {
-		return 0, false
+var (
+	// ErrInvalidRate means tokensPerUSD is not positive.
+	ErrInvalidRate = errors.New("credit: tokens per USD must be positive")
+	// ErrTokensOverflow means a token amount does not fit an int64. Unlike
+	// a sub-token growth, waiting does not help: the next credit is larger.
+	ErrTokensOverflow = errors.New("credit: token amount does not fit an int64")
+)
+
+// TokensOwed is floor(total*rate/10^9) - floor(credited*rate/10^9): the
+// tokens owed for growing a credited total from credited to total, with
+// each fractional token carried into the next credit.
+//
+// It tells apart the ways nothing can be granted now. 0 and a nil error
+// mean nothing is owed yet (no growth, or a growth worth less than one
+// token): store nothing and keep credited as it is, so the remainder is
+// credited once the total grows. ErrInvalidRate and ErrTokensOverflow mean
+// the credit can never be made at this rate, and ErrTotalShrank that the
+// total is below what was already credited, which the chain cannot produce
+// within one counter (see Growth); stop and investigate.
+func TokensOwed(total, credited uint64, tokensPerUSD int64) (int64, error) {
+	if tokensPerUSD <= 0 {
+		return 0, ErrInvalidRate
+	}
+	if total < credited {
+		return 0, ErrTotalShrank
+	}
+	if total == credited {
+		return 0, nil
 	}
 	rate := big.NewInt(tokensPerUSD)
 	per := big.NewInt(chain.UnitsPerGamma)
 	hi := new(big.Int).Quo(new(big.Int).Mul(new(big.Int).SetUint64(total), rate), per)
 	lo := new(big.Int).Quo(new(big.Int).Mul(new(big.Int).SetUint64(credited), rate), per)
 	d := hi.Sub(hi, lo)
-	if d.Sign() <= 0 || !d.IsInt64() {
+	if !d.IsInt64() {
+		return 0, ErrTokensOverflow
+	}
+	return d.Int64(), nil
+}
+
+// CumulativeTokens is TokensOwed reporting only whether a positive amount
+// is owed: ok is false when nothing is owed yet, the rate is not positive,
+// or the result does not fit an int64. Use TokensOwed when those cases
+// must be handled differently.
+func CumulativeTokens(total, credited uint64, tokensPerUSD int64) (int64, bool) {
+	d, err := TokensOwed(total, credited, tokensPerUSD)
+	if err != nil || d <= 0 {
 		return 0, false
 	}
-	return d.Int64(), true
+	return d, true
 }
 
 // UnitsForTokens converts a token balance back to units, rounding down so
