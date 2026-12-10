@@ -76,16 +76,21 @@ var (
 // tokens owed for growing a credited total from credited to total, with
 // each fractional token carried into the next credit.
 //
-// It tells apart the two ways nothing can be granted now. 0 and a nil
-// error mean nothing is owed yet (no growth, or a growth worth less than
-// one token): store nothing and keep credited as it is, so the remainder
-// is credited once the total grows. ErrInvalidRate and ErrTokensOverflow
-// mean the credit can never be made at this rate; stop and investigate.
+// It tells apart the ways nothing can be granted now. 0 and a nil error
+// mean nothing is owed yet (no growth, or a growth worth less than one
+// token): store nothing and keep credited as it is, so the remainder is
+// credited once the total grows. ErrInvalidRate and ErrTokensOverflow mean
+// the credit can never be made at this rate, and ErrTotalShrank that the
+// total is below what was already credited, which the chain cannot produce
+// within one counter (see Growth); stop and investigate.
 func TokensOwed(total, credited uint64, tokensPerUSD int64) (int64, error) {
 	if tokensPerUSD <= 0 {
 		return 0, ErrInvalidRate
 	}
-	if total <= credited {
+	if total < credited {
+		return 0, ErrTotalShrank
+	}
+	if total == credited {
 		return 0, nil
 	}
 	rate := big.NewInt(tokensPerUSD)

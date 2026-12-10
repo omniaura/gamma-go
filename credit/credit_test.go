@@ -72,7 +72,7 @@ func TestTokensOwedTellsRefusalsApart(t *testing.T) {
 		{name: "whole tokens", total: 3_000_000, credited: 1_500_000, rate: rate, want: 2},
 		{name: "sub-token growth waits", total: 1_000_100, credited: 1_000_000, rate: rate, want: 0},
 		{name: "no growth", total: 5, credited: 5, rate: rate, want: 0},
-		{name: "total below credited", total: 4, credited: 5, rate: rate, want: 0},
+		{name: "total below credited", total: 4, credited: 5, rate: rate, err: ErrTotalShrank},
 		{name: "zero rate", total: 5, credited: 0, rate: 0, err: ErrInvalidRate},
 		{name: "negative rate", total: 5, credited: 0, rate: -1, err: ErrInvalidRate},
 		{name: "overflow", total: 1 << 63, credited: 0, rate: 1 << 40, err: ErrTokensOverflow},
